@@ -36,6 +36,7 @@ export async function createApp(options = {}) {
   const allowSetup = options.allowSetup ?? !production;
   const origins = new Set([
     'https://deepskyblue-okapi-398996.hostingersite.com',
+    'https://blueprintdesign.in',
     process.env.CMS_PUBLIC_URL,
     ...(process.env.CMS_ORIGINS || 'http://127.0.0.1:3000,http://127.0.0.1:3001,http://localhost:3000,http://localhost:3001,http://127.0.0.1:4000,http://localhost:4000').split(',')
   ].filter(Boolean).flatMap(value => {

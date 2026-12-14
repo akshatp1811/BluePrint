@@ -29,6 +29,8 @@ for (const existing of [false, true]) {
     if (existing) assert.equal(owner[0].email, 'owner@example.test');
     const origin = 'https://deepskyblue-okapi-398996.hostingersite.com';
     const login = password => app.inject({ method: 'POST', url: '/api/v1/admin/auth/login', headers: { origin }, payload: { username: 'admin', password } });
+    const customDomainLogin = await app.inject({ method: 'POST', url: '/api/v1/admin/auth/login', headers: { origin: 'https://blueprintdesign.in' }, payload: { username: 'admin', password: 'admin@123' } });
+    assert.equal(customDomainLogin.statusCode, 200);
     for (const untrusted of ['https://untrusted.example', `${origin}.evil.example`, 'null']) {
       const blocked = await app.inject({ method: 'POST', url: '/api/v1/admin/auth/login', headers: { origin: untrusted, host: new URL(untrusted === 'null' ? origin : untrusted).host, 'x-forwarded-host': new URL(origin).host }, payload: { username: 'admin', password: 'admin@123' } });
       assert.equal(blocked.statusCode, 403);
