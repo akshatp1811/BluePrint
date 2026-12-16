@@ -24,6 +24,12 @@ export async function createApp(options = {}) {
   const cloudConfig = cloudinaryConfig(options.cloudinaryUrl ?? process.env.CLOUDINARY_URL);
   const cloudClient = options.cloudinaryClient ?? (cloudConfig ? createCloudinaryClient(cloudConfig) : null);
   const production = options.production ?? process.env.NODE_ENV === 'production';
+  // Never silently place production content inside the deployment checkout. Hostinger
+  // replaces that directory on redeploy, so doing so would erase the CMS database and
+  // local media. Tests and local development may still provide an explicit dataDir.
+  if (production && !options.dataDir && !process.env.CMS_DATA_DIR) {
+    throw new Error('CMS_DATA_DIR must be configured to an absolute persistent directory in production');
+  }
   const dataDir = options.dataDir || process.env.CMS_DATA_DIR || join(root, '.cms');
   const db = openDatabase(join(dataDir, 'content.sqlite'));
   const mediaDir = join(dataDir, 'media'); await mkdir(mediaDir, { recursive: true });
