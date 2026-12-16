@@ -44,33 +44,14 @@
   letter-spacing: -0.01em;
   color: var(--color-text);
   display: inline-flex;
-  align-items: flex-start;
+  align-items: baseline;
+  gap: 5px;
   text-decoration: none;
 }
 
 .logo-blue {
   color: var(--color-primary);
   font-weight: 700;
-}
-
-.logo-wordmark {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1;
-}
-
-.logo-subtitle {
-  margin-top: 3px;
-  font-size: 0.55em;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  text-transform: none;
-}
-
-.logo-wordmark > .logo-blue:not(.logo-subtitle) {
-  font-size: 1.2em;
-  font-weight: 800;
 }
 
 .logo-dark {

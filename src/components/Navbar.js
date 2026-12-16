@@ -44,7 +44,7 @@ export const Navbar = {
         <div class="container navbar-inner">
           <!-- Logo matching reference -->
           <a href="/" data-nav="home" class="logo">
-            ${copy.branding.logoImage ? `<img class="cms-logo" src="${copy.branding.logoImage}" alt="${copy.branding.logoAlt}">` : `<span class="logo-wordmark"><span class="logo-blue">${copy.branding.logoFirst}</span><span class="logo-blue logo-subtitle">${copy.branding.logoSecond}</span></span>`}
+            ${copy.branding.logoImage ? `<img class="cms-logo" src="${copy.branding.logoImage}" alt="${copy.branding.logoAlt}">` : `<span class="logo-blue">${copy.branding.logoFirst}</span> <span class="logo-blue">${copy.branding.logoSecond}</span>`}
           </a>
 
           <!-- Desktop Navigation -->
