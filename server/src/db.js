@@ -3,6 +3,25 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createSeed } from './seed.js';
 
+// One-time spelling correction of the original contact labels. Text edited in the CMS is left alone.
+const enquiryLabels = { eyebrow: ['INQUIRIES', 'ENQUIRIES'], enquiryLabel: ['DIRECT INQUIRIES', 'DIRECT ENQUIRIES'], submit: ['Send Inquiry', 'Send Enquiry'] };
+function correctEnquirySpelling(db) {
+  const correct = serialized => {
+    const content = JSON.parse(serialized); const contact = content.copy?.contact; let changed = false;
+    for (const [key, [from, to]] of Object.entries(enquiryLabels)) if (contact?.[key] === from) { contact[key] = to; changed = true; }
+    return changed ? JSON.stringify(content) : null;
+  };
+  const now = new Date().toISOString();
+  const draft = correct(db.prepare('SELECT content FROM draft WHERE id=1').get().content);
+  if (draft) db.prepare('UPDATE draft SET content=?,version=version+1,updated_at=? WHERE id=1').run(draft, now);
+  const live = correct(published(db).content);
+  if (live) {
+    const result = db.prepare('INSERT INTO publications(content,created_at) VALUES(?,?)').run(live, now);
+    db.prepare("UPDATE settings SET value=? WHERE key='activePublication'").run(String(result.lastInsertRowid));
+  }
+  db.prepare('INSERT INTO migrations VALUES(2,?)').run(now);
+}
+
 export function openDatabase(filename) {
   mkdirSync(dirname(filename), { recursive: true });
   const db = new Database(filename);
@@ -34,6 +53,7 @@ export function openDatabase(filename) {
       const result = db.prepare('INSERT INTO publications(content,created_at) VALUES(?,?)').run(content, now);
       db.prepare('INSERT INTO settings VALUES(?,?)').run('activePublication', String(result.lastInsertRowid));
     }
+    if (!db.prepare('SELECT version FROM migrations WHERE version=2').get()) correctEnquirySpelling(db);
   })();
   return db;
 }

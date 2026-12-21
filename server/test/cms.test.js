@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { createSeed } from '../src/seed.js';
+import { openDatabase, published } from '../src/db.js';
 import { validateContent } from '../src/validation.js';
 import * as original from '../../src/data/seed.js';
 
@@ -159,4 +160,21 @@ test('drafts saved before the home reel existed gain its fields and still valida
   const { home } = (await app.inject('/api/v1/public/site')).json().content.copy; assert.equal(home.reviews.length, 9); assert.ok(home.reel.linkedinUrl);
   const draft = (await request('GET', '/api/v1/admin/draft')).json(); assert.equal(draft.content.copy.home.reel.videoUrl, '');
   assert.equal((await request('PUT', '/api/v1/admin/draft', { version: 1, content: draft.content })).statusCode, 200);
+});
+
+test('the enquiry spelling correction runs once and keeps other content and history', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'blueprint-spelling-test-')); const file = join(dataDir, 'content.sqlite');
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  let db = openDatabase(file); const old = createSeed();
+  Object.assign(old.copy.contact, { eyebrow: 'INQUIRIES', enquiryLabel: 'My own label', submit: 'Send Inquiry' }); old.projects[0].title = 'Live title';
+  const draft = structuredClone(old); draft.projects[0].title = 'Unpublished title';
+  db.prepare('UPDATE publications SET content=?').run(JSON.stringify(old)); db.prepare('UPDATE draft SET content=?').run(JSON.stringify(draft)); db.prepare('DELETE FROM migrations WHERE version=2').run(); db.close();
+  for (let run = 0; run < 2; run++) {
+    db = openDatabase(file); const live = JSON.parse(published(db).content); const saved = db.prepare('SELECT * FROM draft').get();
+    const expected = { eyebrow: 'ENQUIRIES', enquiryLabel: 'My own label', submit: 'Send Enquiry' };
+    assert.deepEqual(live, { ...old, copy: { ...old.copy, contact: { ...old.copy.contact, ...expected } } });
+    assert.equal(JSON.parse(saved.content).projects[0].title, 'Unpublished title'); assert.equal(JSON.parse(saved.content).copy.contact.submit, 'Send Enquiry'); assert.equal(saved.version, 2);
+    assert.deepEqual(db.prepare('SELECT content FROM publications ORDER BY id').all().map(row => JSON.parse(row.content).copy.contact.submit), ['Send Inquiry', 'Send Enquiry']);
+    db.close();
+  }
 });
