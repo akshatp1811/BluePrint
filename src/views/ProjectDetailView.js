@@ -36,6 +36,7 @@ export const ProjectDetailView = {
     ];
 
     const specsMarkup = specs
+      .filter(spec => spec.val)
       .map(
         spec => `
         <div class="spec-item">
@@ -104,10 +105,10 @@ export const ProjectDetailView = {
       comparisonMarkup = `
         <section class="transformation-section">
           <div class="container">
-            <div class="reveal-fade-up" style="max-width: 600px; margin-bottom: var(--space-xl);">
+            <div class="transformation-header reveal-fade-up">
               <span class="label-mono">${sectionCopy.comparisonEyebrow}</span>
-              <h2>${sectionCopy.comparisonHeading}</h2>
-              <p class="section-subtitle">${sectionCopy.comparisonIntro}</p>
+              <h2 class="transformation-title">${sectionCopy.comparisonHeading}</h2>
+              <p class="transformation-desc">${sectionCopy.comparisonIntro}</p>
             </div>
             <div class="reveal-fade-up delay-1">
               ${sliderHtml}
@@ -161,7 +162,7 @@ export const ProjectDetailView = {
           <div class="specs-grid reveal-fade-up">
             ${specsMarkup}
           </div>
-          <div class="reveal-fade-up delay-1">
+          <div class="reveal-fade-up delay-1" ${project.description ? '' : 'hidden'}>
             <h3 style="margin-bottom: var(--space-sm); font-weight: 300;">${sectionCopy.brief}</h3>
             <p class="description-text">${project.description}</p>
           </div>
@@ -178,7 +179,7 @@ export const ProjectDetailView = {
       <!-- Image Gallery Section -->
       <section class="detail-gallery-section bg-secondary" ${project.galleryImages.length ? '' : 'hidden'}>
         <div class="container">
-          <div class="reveal-fade-up" style="max-width: 600px; margin-bottom: var(--space-xl);">
+          <div class="reveal-fade-up" style="max-width: 600px; margin-bottom: var(--space-lg);">
             <span class="label-mono">${sectionCopy.galleryEyebrow}</span>
             <h2>${sectionCopy.galleryHeading}</h2>
             <p class="section-subtitle">${sectionCopy.galleryIntro}</p>

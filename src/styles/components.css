@@ -244,9 +244,13 @@
 
 .footer-content-minimal {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 24px;
+}
+
+.blueprint-footer::before {
+  display: none;
 }
 
 .footer-studio-name {
@@ -746,7 +750,8 @@ select.form-control {
    -------------------------------------------------------------------------- */
 .comparison-slider-container {
   width: 100%;
-  max-width: 1100px;
+  /* Keeps the whole 16:9 picture visible below the header on laptop screens */
+  max-width: clamp(720px, calc((100vh - 106px) * 16 / 9), 920px);
   margin: 0 auto;
 }
 
@@ -900,6 +905,7 @@ select.form-control {
 
 .comparison-hint-icon {
   display: inline-block;
+  flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
