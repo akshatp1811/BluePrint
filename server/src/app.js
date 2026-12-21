@@ -184,7 +184,7 @@ export async function createApp(options = {}) {
     })();
     return reply.code(201).send({ ok: true });
   });
-  app.get('/api/v1/admin/enquiries', async () => ({ emailConfigured: !!process.env.SMTP_HOST, items: db.prepare('SELECT e.*,n.status AS notification_status FROM enquiries e LEFT JOIN notification_jobs n ON n.enquiry_id=e.id ORDER BY e.id DESC LIMIT 200').all() }));
+  app.get('/api/v1/admin/enquiries', async () => ({ emailConfigured: !!(process.env.SMTP_HOST && process.env.SMTP_FROM && process.env.ENQUIRY_TO), counts: Object.fromEntries(db.prepare('SELECT status,COUNT(*) AS total FROM enquiries GROUP BY status').all().map(row => [row.status, row.total])), items: db.prepare('SELECT e.*,n.status AS notification_status FROM enquiries e LEFT JOIN notification_jobs n ON n.enquiry_id=e.id ORDER BY e.id DESC LIMIT 1000').all() }));
   app.patch('/api/v1/admin/enquiries/:id', { schema: { body: { type: 'object', required: ['status'], additionalProperties: false, properties: { status: { enum: ['new', 'read', 'closed'] } } } } }, async (request, reply) => {
     const result = db.prepare('UPDATE enquiries SET status=? WHERE id=?').run(request.body.status, Number(request.params.id)); if (!result.changes) return error(reply, 404, 'Enquiry not found'); return { ok: true };
   });

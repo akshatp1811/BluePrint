@@ -101,6 +101,10 @@ test('enquiries are durably saved, validated and absent from public content', as
   assert.equal((await app.inject({ method: 'POST', url: '/api/v1/public/enquiries', payload: { ...payload, discipline: 'invalid' } })).statusCode, 400);
   assert.equal((await app.inject({ method: 'POST', url: '/api/v1/public/enquiries', payload: { ...payload, website: 'spam' } })).statusCode, 200);
   assert.equal((await request('GET', '/api/v1/admin/enquiries')).json().items.length, 1);
+  const { items: [{ id }], counts } = (await request('GET', '/api/v1/admin/enquiries')).json(); assert.deepEqual(counts, { new: 1 });
+  assert.equal((await request('PATCH', `/api/v1/admin/enquiries/${id}`, { status: 'closed' })).statusCode, 200);
+  assert.deepEqual((await request('GET', '/api/v1/admin/enquiries')).json().counts, { closed: 1 });
+  assert.equal((await app.inject('/api/v1/admin/enquiries')).statusCode, 401);
 });
 
 test('uploaded images stay private until publication, and retained references block deletion', async t => {
