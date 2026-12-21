@@ -7,14 +7,13 @@ import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { dirname, resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { openDatabase, published, audit } from './db.js';
+import { root, resolveDataDir, recoverDatabase, createSnapshots } from './data-store.js';
 import { hashPassword, verifyPassword, createSession, authenticate } from './auth.js';
 import { validateContent } from './validation.js';
 import { cloudinaryConfig, createCloudinaryClient, createMediaStorage } from './media-storage.js';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const escape = text => String(text ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const error = (reply, code, message, details) => reply.code(code).send({ error: message, ...(details ? { details } : {}) });
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -24,18 +23,18 @@ export async function createApp(options = {}) {
   const cloudConfig = cloudinaryConfig(options.cloudinaryUrl ?? process.env.CLOUDINARY_URL);
   const cloudClient = options.cloudinaryClient ?? (cloudConfig ? createCloudinaryClient(cloudConfig) : null);
   const production = options.production ?? process.env.NODE_ENV === 'production';
-  // Never place production content inside the deployment checkout. Hostinger replaces
-  // that directory on redeploy, so use an explicit path or the account home directory.
-  // The home directory is outside hbuilds/current and survives deployments.
-  if (production && !options.dataDir && !process.env.CMS_DATA_DIR && !process.env.HOME) {
-    throw new Error('CMS_DATA_DIR or HOME must be available for persistent production storage');
-  }
-  const dataDir = options.dataDir || process.env.CMS_DATA_DIR || (production ? join(process.env.HOME, 'blueprint-cms-data') : join(root, '.cms'));
+  const dataDir = options.dataDir || resolveDataDir({ production });
+  const recovered = recoverDatabase(dataDir);
   const db = openDatabase(join(dataDir, 'content.sqlite'));
+  if (recovered) { db.prepare('DELETE FROM sessions').run(); audit(db, null, 'database.recover'); }
   const mediaDir = join(dataDir, 'media'); await mkdir(mediaDir, { recursive: true });
   const storage = createMediaStorage(db, mediaDir, cloudClient);
   const app = Fastify({ logger: options.logger ?? false, bodyLimit: 4 * 1024 * 1024, trustProxy: false });
   app.decorate('db', db);
+  const snapshot = createSnapshots(db, dataDir);
+  const saveSnapshot = options => snapshot(options).catch(err => app.log.error({ err }, 'CMS snapshot failed'));
+  app.log.info({ dataDir, recovered }, 'CMS storage ready');
+  await saveSnapshot({ ifNeeded: true });
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: 15 * 1024 * 1024, files: 1, fields: 0 } });
   await app.register(rateLimit, { global: false });
@@ -141,6 +140,7 @@ export async function createApp(options = {}) {
     })();
     if (result.conflict) return error(reply, 409, 'The draft changed. Reload before publishing.');
     if (result.issues) return error(reply, 400, 'Publication validation failed', result.issues);
+    await saveSnapshot();
     return result;
   });
   app.get('/api/v1/admin/history', async () => ({ active: published(db).id, items: db.prepare('SELECT id,created_at,user_id FROM publications ORDER BY id DESC LIMIT 100').all() }));

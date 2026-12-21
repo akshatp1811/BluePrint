@@ -1,13 +1,12 @@
-import { resolve, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { root, resolveDataDir } from '../src/data-store.js';
 import { openDatabase } from '../src/db.js';
 import { cloudinaryConfig, createCloudinaryClient, createMediaStorage } from '../src/media-storage.js';
 import { migrateMedia } from '../src/migrate-media.js';
 
 const config = cloudinaryConfig();
 if (!config) throw new Error('Set CLOUDINARY_URL in server/.env before migration');
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const dataDir = process.env.CMS_DATA_DIR || join(root, '.cms');
+const dataDir = resolveDataDir();
 const db = openDatabase(join(dataDir, 'content.sqlite'));
 try {
   const storage = createMediaStorage(db, join(dataDir, 'media'), createCloudinaryClient(config));

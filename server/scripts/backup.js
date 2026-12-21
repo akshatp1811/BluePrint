@@ -1,9 +1,8 @@
 import { openDatabase } from '../src/db.js';
-import { resolve, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolveDataDir } from '../src/data-store.js';
+import { join } from 'node:path';
 import { mkdir, cp, rename, writeFile } from 'node:fs/promises';
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const directory = process.env.CMS_DATA_DIR || join(root, '.cms');
+const directory = resolveDataDir();
 const backup = join(directory, 'backups', new Date().toISOString().replace(/[:.]/g, '-'));
 const staging = `${backup}.partial`; await mkdir(staging, { recursive: true });
 const db = openDatabase(join(directory, 'content.sqlite'));
