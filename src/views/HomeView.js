@@ -6,6 +6,7 @@
 import { projects, studioInfo, constructionComparison, copy } from '../data/content.js';
 import { setupScrollReveals } from '../app.js';
 import { ImageComparisonSlider } from '../components/ImageComparisonSlider.js';
+import { ReelVideo } from '../components/ReelVideo.js';
 
 export const HomeView = {
   async render() {
@@ -41,6 +42,18 @@ export const HomeView = {
       aspectRatio: '16 / 9',
       caption: constructionComparison.caption
     });
+
+    // The reel sits beside the quote once a video is chosen in the CMS
+    const reel = copy.home.reel?.videoUrl ? copy.home.reel : null;
+    const email = studioInfo.contact.email;
+    const reelLinksMarkup = reel ? `
+          <div class="reel-links">
+            ${reel.instagramUrl ? `<a href="${reel.instagramUrl}" class="btn-build-with-us reel-instagram" target="_blank" rel="noopener noreferrer" aria-label="Instagram ${reel.instagramHandle}">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/></svg>
+              <span>${reel.instagramHandle}</span>
+            </a>` : ''}
+            ${email ? `<a href="mailto:${email}" class="footer-email-link">${email}</a>` : ''}
+          </div>` : '';
 
     return `
       <!-- Hero Section (Clean blueprint drafting layout, no large photo) -->
@@ -98,13 +111,17 @@ export const HomeView = {
       </section>
 
       <!-- Editorial Quote / Testimonial Section -->
-      <section class="blueprint-quote-section" ${copy.home.showQuote ? '' : 'hidden'}>
-        <div class="container quote-container reveal-fade-up">
-          <blockquote class="editorial-quote font-serif">
+      <section class="blueprint-quote-section ${reel ? 'has-reel' : ''}" ${copy.home.showQuote || reel ? '' : 'hidden'}>
+        <div class="container ${reel ? 'reel-layout' : 'quote-container'} reveal-fade-up">
+          ${reel ? ReelVideo.render(reel) : ''}
+          <div class="quote-content">
+          <blockquote class="editorial-quote font-serif" ${copy.home.showQuote ? '' : 'hidden'}>
             ${studioInfo.quote.text}
           </blockquote>
-          <div class="quote-author">
+          <div class="quote-author" ${copy.home.showQuote ? '' : 'hidden'}>
             ${studioInfo.quote.author}
+          </div>
+          ${reelLinksMarkup}
           </div>
         </div>
       </section>
@@ -128,6 +145,8 @@ export const HomeView = {
 
     // 3. Initialize Interactive Comparison Slider
     ImageComparisonSlider.init('#home-construction-slider');
+
+    ReelVideo.init();
 
     // 4. Bind CTA button and "view all projects" links
     const spaLinks = document.querySelectorAll('.blueprint-hero a[data-nav], .blueprint-work-section a[data-nav]');

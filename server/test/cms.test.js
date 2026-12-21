@@ -127,3 +127,35 @@ test('production disables first-owner web setup', async t => {
   assert.equal((await app.inject('/api/v1/admin/auth/status')).json().setupAvailable, false);
   assert.equal((await app.inject({ method: 'POST', url: '/api/v1/admin/auth/setup', payload: { email: 'owner@example.test', password: 'a-secure-test-password' } })).statusCode, 403);
 });
+
+test('uploaded videos stay private until published on the home reel, then stream in ranges', async t => {
+  const { app, request, cookie, csrf } = await fixture(t);
+  const boundary = 'blueprint-boundary';
+  const upload = bytes => app.inject({ method: 'POST', url: '/api/v1/admin/media/video', payload: Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="reel.mp4"\r\nContent-Type: video/mp4\r\n\r\n`), bytes, Buffer.from(`\r\n--${boundary}--\r\n`)]), headers: { cookie, 'x-csrf-token': csrf, 'content-type': `multipart/form-data; boundary=${boundary}` } });
+  assert.equal((await upload(Buffer.from('not a video at all'))).statusCode, 400);
+  const bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(88, 7)]);
+  const uploaded = await upload(bytes); assert.equal(uploaded.statusCode, 201, uploaded.body); const asset = uploaded.json();
+  assert.equal((await app.inject(asset.url)).statusCode, 404);
+  const previewUrl = asset.url.replace('/media/', '/api/v1/admin/media-file/');
+  assert.equal((await app.inject(previewUrl)).statusCode, 401); assert.equal((await request('GET', previewUrl)).statusCode, 200);
+  const draft = (await request('GET', '/api/v1/admin/draft')).json();
+  draft.content.copy.home.reel.videoUrl = 'https://example.test/reel.mp4';
+  assert.equal((await request('PUT', '/api/v1/admin/draft', { version: 1, content: draft.content })).statusCode, 400);
+  draft.content.copy.home.reel.videoUrl = asset.url;
+  assert.equal((await request('PUT', '/api/v1/admin/draft', { version: 1, content: draft.content })).statusCode, 200);
+  assert.equal((await request('DELETE', `/api/v1/admin/media/${asset.id}`)).statusCode, 409);
+  assert.equal((await request('POST', '/api/v1/admin/publish', { version: 2 })).statusCode, 200);
+  const full = await app.inject(asset.url); assert.equal(full.statusCode, 200); assert.deepEqual(full.rawPayload, bytes);
+  const part = await app.inject({ url: asset.url, headers: { range: 'bytes=4-7' } });
+  assert.equal(part.statusCode, 206); assert.equal(part.body, 'ftyp'); assert.equal(part.headers['content-range'], 'bytes 4-7/100');
+  assert.equal((await app.inject({ url: asset.url, headers: { range: 'bytes=500-' } })).statusCode, 416);
+});
+
+test('drafts saved before the home reel existed gain its fields and still validate', async t => {
+  const { app, request } = await fixture(t);
+  const content = JSON.parse(app.db.prepare('SELECT content FROM draft').get().content); delete content.copy.home.reel;
+  app.db.prepare('UPDATE draft SET content=?').run(JSON.stringify(content));
+  assert.equal((await request('POST', '/api/v1/admin/publish', { version: 1 })).statusCode, 200);
+  const draft = (await request('GET', '/api/v1/admin/draft')).json(); assert.equal(draft.content.copy.home.reel.videoUrl, '');
+  assert.equal((await request('PUT', '/api/v1/admin/draft', { version: 1, content: draft.content })).statusCode, 200);
+});

@@ -20,7 +20,7 @@ export function validateContent(content, publish = false) {
       if (!actual || typeof actual !== 'object' || Array.isArray(actual)) { errors.push(`${path}: expected object`); return; }
       for (const [key, item] of Object.entries(expected)) {
         if (key === 'comparison') { if (actual[key] != null) shape(actual[key], item, `${path}.${key}`); }
-        else if (['_key', 'heroAlt', 'hidden'].includes(key) && actual[key] === undefined) continue;
+        else if (['_key', 'heroAlt', 'hidden', 'reel'].includes(key) && actual[key] === undefined) continue;
         else shape(actual[key], item, `${path}.${key}`);
       }
     } else if (expected !== null && typeof actual !== typeof expected) errors.push(`${path}: expected ${typeof expected}`);
@@ -45,6 +45,8 @@ export function validateContent(content, publish = false) {
   visit(content);
   for (const key of ['studioInfo', 'constructionComparison', 'copy']) if (!content[key] || typeof content[key] !== 'object' || Array.isArray(content[key])) errors.push(`${key}: required object`);
   for (const key of ['projects', 'team', 'services', 'processSteps', 'categories']) if (!Array.isArray(content[key])) errors.push(`${key}: required collection`);
+  const reelVideo = content.copy?.home?.reel?.videoUrl;
+  if (reelVideo && !/^\/media\/[a-f0-9-]{36}\/video\.mp4$/.test(reelVideo)) errors.push('Home reel: choose a video from the media library');
   const ids = new Set();
   for (const [index, project] of (content.projects || []).entries()) {
     if (!project || typeof project !== 'object') { errors.push(`Project ${index}: invalid`); continue; }

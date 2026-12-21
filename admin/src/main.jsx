@@ -14,27 +14,38 @@ const templates = {
 const blank = value => typeof value === 'string' ? '' : Array.isArray(value) ? [] : typeof value === 'boolean' ? false : typeof value === 'number' ? 0 : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== '_key').map(([key, item]) => [key, blank(item)])) : null;
 const protectedKeys = ['_key'];
 
-function MediaPicker({ onSelect, onClose }) {
+// Reject files the browser itself cannot decode, such as HEVC recordings.
+const playable = file => new Promise(resolve => {
+  const video = document.createElement('video'), url = URL.createObjectURL(file);
+  const done = result => { clearTimeout(timer); URL.revokeObjectURL(url); resolve(result); };
+  const timer = setTimeout(() => done(false), 10000);
+  video.muted = true; video.preload = 'auto'; video.onloadeddata = () => done(video.videoWidth > 0); video.onerror = () => done(false); video.src = url;
+});
+
+function MediaPicker({ kind = 'image', onSelect, onClose }) {
+  const video = kind === 'video', noun = video ? 'video' : 'photograph';
   const [items, setItems] = useState([]), [search, setSearch] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const load = () => api('/media').then(result => setItems(result.items)).catch(error => setMessage(error.message));
   useEffect(() => { load(); }, []);
+  const shown = items.filter(item => (item.mime === 'video/mp4') === video);
   async function upload(files) {
     setBusy(true); let succeeded = 0;
     for (const file of files) {
       setMessage(`Uploading ${file.name} (${succeeded + 1}/${files.length})`);
+      if (video && (file.size > 60 * 1024 * 1024 || !await playable(file))) { setMessage(`${file.name}: use an MP4 (H.264) video up to 60 MB.`); setBusy(false); return; }
       const form = new FormData(); form.append('file', file);
-      try { await api('/media', { method: 'POST', body: form }); succeeded++; }
+      try { await api(video ? '/media/video' : '/media', { method: 'POST', body: form }); succeeded++; }
       catch (error) { setMessage(`${file.name}: ${error.message}. Choose the files again to retry.`); setBusy(false); await load(); return; }
     }
-    setMessage(`${succeeded} photograph${succeeded === 1 ? '' : 's'} uploaded`); setBusy(false); await load();
+    setMessage(`${succeeded} ${noun}${succeeded === 1 ? '' : 's'} uploaded`); setBusy(false); await load();
   }
   return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Media library">
-    <header className="modal-header"><div><span className="eyebrow">ASSET LIBRARY</span><h2>Choose a photograph</h2></div><button onClick={onClose}>Close</button></header>
-    <div className="media-tools"><input aria-label="Search media" placeholder="Search by filename…" value={search} onChange={e => setSearch(e.target.value)} /><label className="button primary">{busy ? 'Uploading…' : 'Upload photographs'}<input className="file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={e => upload([...e.target.files])} /></label></div>
-    <p className="help">JPEG, PNG or WebP, up to 15 MB each. Uploads are processed one at a time. Existing photographs are the site's current mockups.</p>
+    <header className="modal-header"><div><span className="eyebrow">ASSET LIBRARY</span><h2>Choose a {noun}</h2></div><button onClick={onClose}>Close</button></header>
+    <div className="media-tools"><input aria-label="Search media" placeholder="Search by filename…" value={search} onChange={e => setSearch(e.target.value)} /><label className="button primary">{busy ? 'Uploading…' : `Upload ${noun}s`}<input className="file-input" type="file" accept={video ? 'video/mp4' : 'image/jpeg,image/png,image/webp'} multiple={!video} disabled={busy} onChange={e => upload([...e.target.files])} /></label></div>
+    <p className="help">{video ? 'MP4 (H.264), up to 60 MB. A portrait 720 × 1280 file under 10 MB loads fastest for visitors.' : <>JPEG, PNG or WebP, up to 15 MB each. Uploads are processed one at a time. Existing photographs are the site's current mockups.</>}</p>
     {message && <p role="status" className="notice">{message}</p>}
-    <div className="media-grid">{items.filter(item => item.name.toLowerCase().includes(search.toLowerCase())).map(item => <div className="asset-wrap" key={item.id}><button className="asset" onClick={() => onSelect(item.url)}><img src={previewImage(item.thumbnail)} alt="" loading="lazy" /><span>{item.name}</span></button>{!item.existing && <button className="asset-delete danger-text" disabled={busy} onClick={async () => { if (!confirm('Permanently delete this unused upload? Referenced images cannot be deleted.')) return; try { await api(`/media/${item.id}`, { method: 'DELETE' }); setMessage('Unused photograph deleted.'); await load(); } catch (error) { setMessage(error.message); } }}>Delete unused upload</button>}</div>)}</div>
-    {!items.length && <p>No uploaded photographs yet.</p>}
+    <div className="media-grid">{shown.filter(item => item.name.toLowerCase().includes(search.toLowerCase())).map(item => <div className="asset-wrap" key={item.id}><button className="asset" onClick={() => onSelect(item.url)}>{video ? <video src={`${previewImage(item.url)}#t=0.1`} preload="metadata" muted playsInline /> : <img src={previewImage(item.thumbnail)} alt="" loading="lazy" />}<span>{item.name}</span></button>{!item.existing && <button className="asset-delete danger-text" disabled={busy} onClick={async () => { if (!confirm('Permanently delete this unused upload? Referenced files cannot be deleted.')) return; try { await api(`/media/${item.id}`, { method: 'DELETE' }); setMessage(`Unused ${noun} deleted.`); await load(); } catch (error) { setMessage(error.message); } }}>Delete unused upload</button>}</div>)}</div>
+    {!shown.length && <p>No uploaded {noun}s yet.</p>}
   </section></div>;
 }
 
@@ -59,9 +70,10 @@ function Editor({ value, onChange, name, path = '', content, pickMedia }) {
   })}</div>;
   if (typeof value === 'boolean') return <label className="checkbox-field"><input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} />{name}</label>;
   const image = /image|favicon/i.test(key) || (key === 'url' && /galleryImages|drawings|renders/.test(path));
+  const videoField = key === 'videoUrl';
   const multiline = /description|paragraph|intro|text|body|caption|headline|success|messagePlaceholder/i.test(key) || String(value).length > 130;
   const control = typeof value === 'number' ? <input type="number" min="0" value={value} onChange={e => onChange(Math.max(0, Number(e.target.value)))} /> : multiline && !image ? <textarea rows={3} value={value} onChange={e => onChange(e.target.value)} /> : <input type="text" value={value ?? ''} onChange={e => onChange(e.target.value)} />;
-  return <div className={`field ${image ? 'image-field' : ''}`}><label><span>{name || label(key)}</span>{control}</label>{image && <div className="image-controls">{value && <img src={previewImage(value)} alt="Selected photograph" loading="lazy" />}<button onClick={() => pickMedia(url => onChange(url))}>Choose photograph</button>{value && <button onClick={() => onChange('')}>Clear</button>}</div>}{key === 'id' && <small>URL slug: lowercase words separated by hyphens. Existing links redirect after publishing.</small>}</div>;
+  return <div className={`field ${image ? 'image-field' : ''}`}><label><span>{name || label(key)}</span>{control}</label>{image && <div className="image-controls">{value && <img src={previewImage(value)} alt="Selected photograph" loading="lazy" />}<button onClick={() => pickMedia(url => onChange(url))}>Choose photograph</button>{value && <button onClick={() => onChange('')}>Clear</button>}</div>}{videoField && <div className="image-controls">{value && <video src={`${previewImage(value)}#t=0.1`} preload="metadata" muted playsInline controls />}<button onClick={() => pickMedia(url => onChange(url), 'video')}>Choose video</button>{value && <button onClick={() => onChange('')}>Clear</button>}</div>}{key === 'id' && <small>URL slug: lowercase words separated by hyphens. Existing links redirect after publishing.</small>}</div>;
 }
 
 function Login({ onLogin }) {
@@ -90,7 +102,7 @@ function App() {
   const change = next => { setDraft(next); setDirty(true); setNotice(''); };
   const update = (key, value) => change({ ...draft, [key]: value });
   const updateCopy = (key, value) => update('copy', { ...draft.copy, [key]: value });
-  const pickMedia = callback => setPicker(() => callback);
+  const pickMedia = (onSelect, kind) => setPicker({ onSelect, kind });
   async function save() { if (!dirty) return version; const result = await api('/draft', { method: 'PUT', body: { version, content: draft } }); setVersion(result.version); setDirty(false); setNotice('Draft saved. The public website is unchanged until publication.'); return result.version; }
   async function act(task) { setBusy(true); setFailure(''); try { await task(); } catch (err) { setFailure(err.message); if (err.status === 401) { setUser(null); setSession(null); } } finally { setBusy(false); } }
   async function publish() {
@@ -121,7 +133,7 @@ function App() {
       {section === 'enquiries' && <Enquiries data={enquiries} busy={busy} onRefresh={() => act(loadEnquiries)} onStatus={(id, status) => act(async () => { await api(`/enquiries/${id}`, { method: 'PATCH', body: { status } }); await loadEnquiries(); })} />}
       {section === 'account' && <section className="panel narrow"><h2>Change password</h2><form onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const values = new FormData(form); act(async () => { const result = await api('/auth/password', { method: 'POST', body: { currentPassword: values.get('currentPassword'), password: values.get('password') } }); login(result); form.reset(); setNotice('Password changed. Other sessions have been signed out.'); }); }}><label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required /></label><label>New password<input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={256} /></label><button className="primary" disabled={busy}>Update password</button></form></section>}
     </div></main>
-    {picker && <MediaPicker onClose={() => setPicker(null)} onSelect={url => { picker(url); setPicker(null); }} />}
+    {picker && <MediaPicker kind={picker.kind} onClose={() => setPicker(null)} onSelect={url => { picker.onSelect(url); setPicker(null); }} />}
     {preview && <div className="modal-backdrop"><section className="preview-modal" role="dialog" aria-modal="true" aria-label="Website draft preview"><header><strong>Saved draft preview · Changes are not public</strong><a href={`${siteBase}/?preview=1`} target="_blank" rel="noreferrer">Open in new tab ↗</a><button onClick={() => setPreview(false)}>Close</button></header><iframe title="Draft website" src={`${siteBase}/?preview=1`} /></section></div>}
   </div>;
 }

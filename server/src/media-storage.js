@@ -1,7 +1,9 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, open, readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 export function cloudinaryConfig(value = process.env.CLOUDINARY_URL) {
   if (!value) return null;
@@ -69,6 +71,25 @@ export function createMediaStorage(db, mediaDir, client) {
         throw err;
       }
     },
+    // Videos always stay on the server's own disk, even when photographs use Cloudinary.
+    async writeVideo(key, stream) {
+      const target = localPath(key, 'video.mp4');
+      try {
+        await mkdir(localPath(key, ''), { recursive: true });
+        await pipeline(stream, createWriteStream(`${target}.partial`));
+        if (stream.truncated) throw Object.assign(new Error('Video exceeds the size limit'), { statusCode: 413 });
+        const header = Buffer.alloc(12); const file = await open(`${target}.partial`);
+        try { await file.read(header, 0, 12, 0); } finally { await file.close(); }
+        if (header.toString('latin1', 4, 8) !== 'ftyp' || header.toString('latin1', 8, 12) === 'qt  ') throw Object.assign(new Error('Use an MP4 video'), { statusCode: 400 });
+        await rename(`${target}.partial`, target);
+        return (await stat(target)).size;
+      } catch (err) {
+        await rm(localPath(key, ''), { recursive: true, force: true });
+        throw err;
+      }
+    },
+    videoSize: async key => (await stat(localPath(key, 'video.mp4'))).size,
+    streamVideo: (key, range) => createReadStream(localPath(key, 'video.mp4'), range),
     async read(key, variant, fallback) {
       const row = mapping(key);
       if (!row) return readFile(fallback || localPath(key, variant));

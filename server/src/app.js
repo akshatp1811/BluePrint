@@ -12,12 +12,16 @@ import { openDatabase, published, audit } from './db.js';
 import { root, resolveDataDir, recoverDatabase, createSnapshots } from './data-store.js';
 import { hashPassword, verifyPassword, createSession, authenticate } from './auth.js';
 import { validateContent } from './validation.js';
+import { createSeed } from './seed.js';
 import { cloudinaryConfig, createCloudinaryClient, createMediaStorage } from './media-storage.js';
 
 const escape = text => String(text ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const error = (reply, code, message, details) => reply.code(code).send({ error: message, ...(details ? { details } : {}) });
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const now = () => new Date().toISOString();
+const videoLimit = 60 * 1024 * 1024;
+// Drafts and restored publications from before the home reel existed get its default fields.
+const draftContent = row => { const content = JSON.parse(row.content); if (content.copy?.home) content.copy.home.reel ??= createSeed().copy.home.reel; return content; };
 
 export async function createApp(options = {}) {
   const cloudConfig = cloudinaryConfig(options.cloudinaryUrl ?? process.env.CLOUDINARY_URL);
@@ -110,7 +114,7 @@ export async function createApp(options = {}) {
     return createSession(db, user, reply, production);
   });
 
-  app.get('/api/v1/admin/draft', async () => { const row = db.prepare('SELECT * FROM draft WHERE id=1').get(); return { ...row, content: JSON.parse(row.content) }; });
+  app.get('/api/v1/admin/draft', async () => { const row = db.prepare('SELECT * FROM draft WHERE id=1').get(); return { ...row, content: draftContent(row) }; });
   app.put('/api/v1/admin/draft', { schema: { body: { type: 'object', required: ['version', 'content'], additionalProperties: false, properties: { version: { type: 'integer', minimum: 1 }, content: { type: 'object' } } } } }, async (request, reply) => {
     const issues = validateContent(request.body.content); if (issues.length) return error(reply, 400, 'Content needs correction', issues);
     const changed = db.transaction(() => {
@@ -120,7 +124,7 @@ export async function createApp(options = {}) {
     if (!changed) return error(reply, 409, 'The draft changed in another session. Reload before saving.');
     return { version: request.body.version + 1 };
   });
-  app.get('/api/v1/admin/preview', async () => { const row = db.prepare('SELECT * FROM draft WHERE id=1').get(); return { version: row.version, content: JSON.parse(row.content), preview: true }; });
+  app.get('/api/v1/admin/preview', async () => { const row = db.prepare('SELECT * FROM draft WHERE id=1').get(); return { version: row.version, content: draftContent(row), preview: true }; });
   app.post('/api/v1/admin/publish', { schema: { body: { type: 'object', required: ['version'], additionalProperties: false, properties: { version: { type: 'integer' } } } } }, async (request, reply) => {
     const result = db.transaction(() => {
       const draft = db.prepare('SELECT * FROM draft WHERE id=1').get();
@@ -195,7 +199,7 @@ export async function createApp(options = {}) {
     for (const folder of ['projects', 'team']) for (const name of await readdir(join(root, 'public/assets', folder))) {
       if (/\.(jpe?g|png|webp)$/i.test(name)) existing.push({ id: `seed-${folder}-${name}`, name, url: `/assets/${folder}/${name}`, thumbnail: `/assets/${folder}/${name}`, existing: true });
     }
-    return { items: [...db.prepare('SELECT * FROM media ORDER BY created_at DESC').all().map(row => ({ ...row, url: `/media/${row.id}/1280.webp`, thumbnail: `/media/${row.id}/320.webp` })), ...existing] };
+    return { items: [...db.prepare('SELECT * FROM media ORDER BY created_at DESC').all().map(row => row.mime === 'video/mp4' ? { ...row, url: `/media/${row.id}/video.mp4` } : { ...row, url: `/media/${row.id}/1280.webp`, thumbnail: `/media/${row.id}/320.webp` }), ...existing] };
   });
   app.post('/api/v1/admin/media', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (request, reply) => {
     if (processing) return error(reply, 429, 'An image is processing. Please retry in a moment.'); processing = true;
@@ -225,15 +229,54 @@ export async function createApp(options = {}) {
       return error(reply, err.statusCode || (uploadingToCloud ? 502 : 400), err.code === 'FST_REQ_FILE_TOO_LARGE' ? 'Image exceeds 15 MB' : uploadingToCloud ? 'Cloudinary upload failed. Check the configuration and retry.' : 'Image upload failed. Use a valid image under 15 MB.');
     } finally { processing = false; }
   });
+  app.post('/api/v1/admin/media/video', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {
+    if (processing) return error(reply, 429, 'Another upload is processing. Please retry in a moment.'); processing = true;
+    const id = randomUUID(); const storageKey = `/media/${id}`; let stored = false;
+    try {
+      const file = await request.file({ limits: { fileSize: videoLimit } }); if (!file) return error(reply, 400, 'Choose a video');
+      const quota = Number(process.env.CMS_MEDIA_QUOTA_MB || 2048) * 1024 * 1024;
+      const used = db.prepare('SELECT COALESCE(SUM(bytes),0) AS bytes FROM media').get().bytes;
+      const bytes = await storage.writeVideo(storageKey, file.file); stored = true;
+      if (used + bytes > quota) { await storage.delete(storageKey); return error(reply, 413, 'Media storage quota reached'); }
+      const safeName = file.filename.replace(/[<>\u0000-\u001f]/g, '').slice(0, 200);
+      db.transaction(() => {
+        db.prepare('INSERT INTO media VALUES(?,?,?,?,?,?,?)').run(id, safeName, 'video/mp4', bytes, 0, 0, now());
+        audit(db, request.session.user_id, `media.upload.${id}`);
+      })();
+      return reply.code(201).send({ id, name: safeName, url: `${storageKey}/video.mp4` });
+    } catch (err) {
+      if (stored) await storage.delete(storageKey);
+      request.log.error({ err }, 'Video upload failed');
+      return error(reply, err.statusCode || 500, err.statusCode === 413 ? 'Video exceeds 60 MB' : err.statusCode ? err.message : 'Video upload failed. Please retry.');
+    } finally { processing = false; }
+  });
   app.delete('/api/v1/admin/media/:id', async (request, reply) => {
     const id = request.params.id; if (!/^[a-f0-9-]{36}$/.test(id)) return error(reply, 400, 'Invalid asset');
     const needle = `/media/${id}/`;
     const documents = [...db.prepare('SELECT content FROM draft').all(), ...db.prepare('SELECT content FROM publications').all()];
-    if (documents.some(row => row.content.includes(needle))) return error(reply, 409, 'This image is referenced by a draft or retained publication. Remove its references before deleting.');
+    if (documents.some(row => row.content.includes(needle))) return error(reply, 409, 'This file is referenced by a draft or retained publication. Remove its references before deleting.');
     if (!db.prepare('SELECT id FROM media WHERE id=?').get(id)) return error(reply, 404, 'Image not found');
     try { await storage.delete(`/media/${id}`); } catch { return error(reply, 502, 'Cloudinary deletion failed. Retry before removing this image from the library.'); }
     db.prepare('DELETE FROM media WHERE id=?').run(id); audit(db, request.session.user_id, `media.delete.${id}`); return { ok: true };
   });
+  // Safari only plays video from servers that answer byte-range requests.
+  async function sendVideo(request, reply, id, cacheControl) {
+    if (!db.prepare("SELECT id FROM media WHERE id=? AND mime='video/mp4'").get(id)) return error(reply, 404, 'Video not found');
+    let size; try { size = await storage.videoSize(`/media/${id}`); } catch { return error(reply, 404, 'Video not found'); }
+    reply.header('Cache-Control', cacheControl).header('Accept-Ranges', 'bytes').type('video/mp4');
+    const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range || '');
+    if (!match || (!match[1] && !match[2])) return reply.header('Content-Length', size).send(storage.streamVideo(`/media/${id}`));
+    const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+    const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return reply.code(416).header('Content-Range', `bytes */${size}`).type('application/json').send({ error: 'Range not satisfiable' });
+    return reply.code(206).header('Content-Range', `bytes ${start}-${end}/${size}`).header('Content-Length', end - start + 1).send(storage.streamVideo(`/media/${id}`, { start, end }));
+  }
+  app.get('/media/:id/video.mp4', async (request, reply) => {
+    const { id } = request.params;
+    if (!/^[a-f0-9-]{36}$/.test(id) || !published(db).content.includes(`/media/${id}/`)) return error(reply, 404, 'Video not found');
+    return sendVideo(request, reply, id, 'public, max-age=86400');
+  });
+  app.get('/api/v1/admin/media-file/:id/video.mp4', async (request, reply) => sendVideo(request, reply, request.params.id, 'no-store'));
   app.get('/media/:id/:variant', async (request, reply) => {
     const { id, variant } = request.params;
     if (!/^[a-f0-9-]{36}$/.test(id) || !/^(320|640|1280|1920)\.webp$/.test(variant)) return error(reply, 404, 'Image not found');
