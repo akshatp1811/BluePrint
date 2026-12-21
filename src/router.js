@@ -2,6 +2,7 @@ import { Navbar } from './components/Navbar.js';
 import { Footer } from './components/Footer.js';
 import { ImageComparisonSlider } from './components/ImageComparisonSlider.js';
 import { ReelVideo } from './components/ReelVideo.js';
+import { QuoteCarousel } from './components/QuoteCarousel.js';
 import { Lightbox } from './components/Lightbox.js';
 import { loadContent, copy, plainText, previewMode, projects } from './data/content.js';
 
@@ -37,7 +38,7 @@ export class Router {
       if (!match) markup = `<div class="container" style="padding:80px 0"><h1>${copy.detail.missingHeading}</h1><p>${copy.detail.missingText}</p><a href="/projects" data-nav="projects">${copy.detail.missingLink}</a></div>`;
       else markup = await match.route.view.render(match.params);
       if (sequence !== this.sequence) return;
-      Navbar.destroy(); ImageComparisonSlider.destroy(); ReelVideo.destroy(); Lightbox.close();
+      Navbar.destroy(); ImageComparisonSlider.destroy(); ReelVideo.destroy(); QuoteCarousel.destroy(); Lightbox.close();
       this.currentViewName = match?.route.name || '';
       this.navbarPoint.innerHTML = Navbar.render(this.currentViewName); Navbar.init(this);
       this.footerPoint.innerHTML = Footer.render(); Footer.init(this);

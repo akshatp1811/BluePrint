@@ -9,7 +9,7 @@ const projectTemplate = { id: '', title: '', tagline: '', location: '', category
 const templates = {
   projects: projectTemplate, team: { name: '', role: '', image: '', alt: '' }, galleryImages: { url: '', caption: '', alt: '' },
   drawings: { name: '', url: '', alt: '' }, renders: { name: '', url: '', alt: '' }, story: { heading: '', text: '', image: '', alt: '' },
-  socials: { name: '', url: '' }, services: { num: '', title: '', desc: '' }, processSteps: { num: '', title: '', desc: '' }
+  reviews: { name: '', text: '' }, socials: { name: '', url: '' }, services: { num: '', title: '', desc: '' }, processSteps: { num: '', title: '', desc: '' }
 };
 const blank = value => typeof value === 'string' ? '' : Array.isArray(value) ? [] : typeof value === 'boolean' ? false : typeof value === 'number' ? 0 : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== '_key').map(([key, item]) => [key, blank(item)])) : null;
 const protectedKeys = ['_key'];

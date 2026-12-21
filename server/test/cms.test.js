@@ -153,9 +153,10 @@ test('uploaded videos stay private until published on the home reel, then stream
 
 test('drafts saved before the home reel existed gain its fields and still validate', async t => {
   const { app, request } = await fixture(t);
-  const content = JSON.parse(app.db.prepare('SELECT content FROM draft').get().content); delete content.copy.home.reel;
+  const content = JSON.parse(app.db.prepare('SELECT content FROM draft').get().content); for (const key of ['reel', 'reviews', 'readReview']) delete content.copy.home[key];
   app.db.prepare('UPDATE draft SET content=?').run(JSON.stringify(content));
   assert.equal((await request('POST', '/api/v1/admin/publish', { version: 1 })).statusCode, 200);
+  const { home } = (await app.inject('/api/v1/public/site')).json().content.copy; assert.equal(home.reviews.length, 9); assert.ok(home.reel.linkedinUrl);
   const draft = (await request('GET', '/api/v1/admin/draft')).json(); assert.equal(draft.content.copy.home.reel.videoUrl, '');
   assert.equal((await request('PUT', '/api/v1/admin/draft', { version: 1, content: draft.content })).statusCode, 200);
 });

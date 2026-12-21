@@ -7,6 +7,7 @@ import { projects, studioInfo, constructionComparison, copy } from '../data/cont
 import { setupScrollReveals } from '../app.js';
 import { ImageComparisonSlider } from '../components/ImageComparisonSlider.js';
 import { ReelVideo } from '../components/ReelVideo.js';
+import { QuoteCarousel } from '../components/QuoteCarousel.js';
 
 export const HomeView = {
   async render() {
@@ -48,10 +49,16 @@ export const HomeView = {
     const email = studioInfo.contact.email;
     const reelLinksMarkup = reel ? `
           <div class="reel-links">
-            ${reel.instagramUrl ? `<a href="${reel.instagramUrl}" class="btn-build-with-us reel-instagram" target="_blank" rel="noopener noreferrer" aria-label="Instagram ${reel.instagramHandle}">
+            <div class="reel-social">
+            ${reel.instagramUrl ? `<a href="${reel.instagramUrl}" class="btn-build-with-us reel-social-link" target="_blank" rel="noopener noreferrer" aria-label="Instagram ${reel.instagramHandle}">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none"/></svg>
               <span>${reel.instagramHandle}</span>
             </a>` : ''}
+            ${reel.linkedinUrl ? `<a href="${reel.linkedinUrl}" class="btn-build-with-us reel-social-link" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 11v5.5M12 16.5V11M12 13.5c0-1.6 1-2.6 2.3-2.6 1.4 0 2.2 1 2.2 2.6v3"/><circle cx="8" cy="7.8" r=".9" fill="currentColor" stroke="none"/></svg>
+              <span>${reel.linkedinLabel || 'LinkedIn'}</span>
+            </a>` : ''}
+            </div>
             ${email ? `<a href="mailto:${email}" class="footer-email-link">${email}</a>` : ''}
           </div>` : '';
 
@@ -115,12 +122,7 @@ export const HomeView = {
         <div class="container ${reel ? 'reel-layout' : 'quote-container'} reveal-fade-up">
           ${reel ? ReelVideo.render(reel) : ''}
           <div class="quote-content">
-          <blockquote class="editorial-quote font-serif" ${copy.home.showQuote ? '' : 'hidden'}>
-            ${studioInfo.quote.text}
-          </blockquote>
-          <div class="quote-author" ${copy.home.showQuote ? '' : 'hidden'}>
-            ${studioInfo.quote.author}
-          </div>
+          ${copy.home.showQuote ? QuoteCarousel.render(studioInfo.quote) : ''}
           ${reelLinksMarkup}
           </div>
         </div>
@@ -147,6 +149,7 @@ export const HomeView = {
     ImageComparisonSlider.init('#home-construction-slider');
 
     ReelVideo.init();
+    QuoteCarousel.init();
 
     // 4. Bind CTA button and "view all projects" links
     const spaLinks = document.querySelectorAll('.blueprint-hero a[data-nav], .blueprint-work-section a[data-nav]');

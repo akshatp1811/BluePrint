@@ -20,8 +20,15 @@ const error = (reply, code, message, details) => reply.code(code).send({ error: 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const now = () => new Date().toISOString();
 const videoLimit = 60 * 1024 * 1024;
-// Drafts and restored publications from before the home reel existed get its default fields.
-const draftContent = row => { const content = JSON.parse(row.content); if (content.copy?.home) content.copy.home.reel ??= createSeed().copy.home.reel; return content; };
+// Drafts and restored publications from before the home reel and reviews existed get their default fields.
+const draftContent = row => {
+  const content = JSON.parse(row.content);
+  if (content.copy?.home) {
+    const { reel, reviews, readReview } = createSeed().copy.home;
+    content.copy.home = { reviews, readReview, ...content.copy.home, reel: { ...reel, ...content.copy.home.reel } };
+  }
+  return content;
+};
 
 export async function createApp(options = {}) {
   const cloudConfig = cloudinaryConfig(options.cloudinaryUrl ?? process.env.CLOUDINARY_URL);
@@ -129,8 +136,8 @@ export async function createApp(options = {}) {
     const result = db.transaction(() => {
       const draft = db.prepare('SELECT * FROM draft WHERE id=1').get();
       if (draft.version !== request.body.version) return { conflict: true };
-      const content = JSON.parse(draft.content); const issues = validateContent(content, true);
-      const serialized = draft.content;
+      const content = draftContent(draft); const issues = validateContent(content, true);
+      const serialized = JSON.stringify(content);
       for (const match of serialized.matchAll(/\/media\/([a-f0-9-]+)\//g)) if (!db.prepare('SELECT id FROM media WHERE id=?').get(match[1])) issues.push(`Media ${match[1]} is missing`);
       if (issues.length) return { issues };
       const result = db.prepare('INSERT INTO publications(content,created_at,user_id) VALUES(?,?,?)').run(serialized, now(), request.session.user_id);
