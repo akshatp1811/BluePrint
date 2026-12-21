@@ -1,12 +1,13 @@
 /* ==========================================================================
-   BLUE PRINT - Rotating Client Quotes
-   Crossfades on a timer, with arrows, swipe and sideways scroll. Long reviews
+   BLUE PRINT - Client Review Carousel
+   Slides sideways on a timer, with arrows, swipe and sideways scroll. Long reviews
    are shortened and open in full in a dialog.
    ========================================================================== */
 
 import { copy, escapeText, plainText } from '../data/content.js';
 
-const INTERVAL = 7000;
+const INTERVAL = 5000;
+const SLIDE = { duration: 750, easing: 'cubic-bezier(0.45, 0, 0.15, 1)' };
 const MAX_LENGTH = 180;
 const SHORT_LENGTH = 150;
 
@@ -24,9 +25,10 @@ const arrow = path => `<svg viewBox="0 0 24 24" width="18" height="18" fill="non
 export const QuoteCarousel = {
   cleanup: null,
 
-  render(quote) {
+  render() {
     const reviews = (copy.home.reviews || []).filter(review => review.text);
-    const slides = [quote, ...reviews.map(review => ({ text: `"${review.text}"`, author: review.name, short: shorten(review.text) }))].filter(slide => slide.text);
+    if (!reviews.length) return '';
+    const slides = reviews.map(review => ({ text: `"${review.text}"`, author: review.name, short: shorten(review.text) }));
     return `
       <div class="quote-carousel" id="home-quotes" role="group" aria-roledescription="carousel" aria-label="Client reviews">
         <div class="quote-slides">
@@ -66,19 +68,27 @@ export const QuoteCarousel = {
     const schedule = () => {
       clearTimeout(timer);
       if (slides.length < 2 || reducedMotion || !visible || hovered || dialog.open || root.querySelector(':focus-visible')) return;
-      timer = setTimeout(() => show(current + 1), INTERVAL);
+      timer = setTimeout(() => move(1), INTERVAL);
     };
-    const show = index => {
-      slides[current].classList.remove('is-active');
-      slides[current].inert = true;
-      current = (index + slides.length) % slides.length;
+    // The next review always enters from the side it was asked for, also when wrapping round
+    const move = step => {
+      const leaving = slides[current];
+      leaving.classList.remove('is-active');
+      leaving.inert = true;
+      current = (current + step + slides.length) % slides.length;
+      if (!reducedMotion) {
+        slides.forEach(slide => slide.getAnimations().forEach(animation => animation.cancel()));
+        const at = (x, opacity) => ({ transform: `translateX(${x * step}%)`, opacity, visibility: 'visible' });
+        leaving.animate([at(0, 1), at(-100, 0)], SLIDE);
+        slides[current].animate([at(100, 0), at(0, 1)], SLIDE);
+      }
       slides[current].classList.add('is-active');
       slides[current].inert = false;
       if (count) count.textContent = `${current + 1} / ${slides.length}`;
       schedule();
     };
 
-    root.querySelectorAll('.quote-arrow').forEach(button => button.addEventListener('click', () => show(current + Number(button.dataset.step))));
+    root.querySelectorAll('.quote-arrow').forEach(button => button.addEventListener('click', () => move(Number(button.dataset.step))));
     slides.forEach(slide => {
       const template = slide.querySelector('template');
       if (!template) return;
@@ -102,14 +112,14 @@ export const QuoteCarousel = {
       if (startX === null || slides.length < 2) return;
       const dx = event.changedTouches[0].clientX - startX, dy = event.changedTouches[0].clientY - startY;
       startX = null;
-      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) show(current + (dx < 0 ? 1 : -1));
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
     }, { passive: true });
     area.addEventListener('wheel', event => {
       if (slides.length < 2 || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
       event.preventDefault();
       if (Math.abs(event.deltaX) < 12 || event.timeStamp < wheelLock) return;
       wheelLock = event.timeStamp + 700;
-      show(current + (event.deltaX > 0 ? 1 : -1));
+      move(event.deltaX > 0 ? 1 : -1);
     }, { passive: false });
 
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); }, { threshold: 0.3 });

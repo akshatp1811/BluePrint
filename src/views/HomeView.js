@@ -122,7 +122,7 @@ export const HomeView = {
         <div class="container ${reel ? 'reel-layout' : 'quote-container'} reveal-fade-up">
           ${reel ? ReelVideo.render(reel) : ''}
           <div class="quote-content">
-          ${copy.home.showQuote ? QuoteCarousel.render(studioInfo.quote) : ''}
+          ${copy.home.showQuote ? QuoteCarousel.render() : ''}
           ${reelLinksMarkup}
           </div>
         </div>
