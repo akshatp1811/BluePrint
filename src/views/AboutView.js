@@ -79,7 +79,6 @@ export const AboutView = {
           </p>
           <div style="display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;">
             <a href="${copy.about.ctaPrimaryUrl}" data-nav="contact" class="btn btn-blueprint">${copy.about.ctaPrimary}</a>
-            <a href="${copy.about.ctaSecondaryUrl}" data-nav="contact" class="btn-build-with-us">${copy.about.ctaSecondary}</a>
           </div>
         </div>
       </section>
