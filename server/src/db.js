@@ -5,21 +5,31 @@ import { createSeed } from './seed.js';
 
 // One-time spelling correction of the original contact labels. Text edited in the CMS is left alone.
 const enquiryLabels = { eyebrow: ['INQUIRIES', 'ENQUIRIES'], enquiryLabel: ['DIRECT INQUIRIES', 'DIRECT ENQUIRIES'], submit: ['Send Inquiry', 'Send Enquiry'] };
-function correctEnquirySpelling(db) {
-  const correct = serialized => {
-    const content = JSON.parse(serialized); const contact = content.copy?.contact; let changed = false;
-    for (const [key, [from, to]] of Object.entries(enquiryLabels)) if (contact?.[key] === from) { contact[key] = to; changed = true; }
-    return changed ? JSON.stringify(content) : null;
-  };
+function correctEnquirySpelling(content) {
+  const contact = content.copy?.contact; let changed = false;
+  for (const [key, [from, to]] of Object.entries(enquiryLabels)) if (contact?.[key] === from) { contact[key] = to; changed = true; }
+  return changed;
+}
+// One-time replacement of the placeholder phone and email. Details edited in the CMS are left alone.
+const contactDetails = { phone: ['+91 98765 43210', '+91 9792203351'], email: ['hello@blueprintstudio.in', 'blueprintdesignstudio25@gmail.com'] };
+function replacePlaceholderContact(content) {
+  const contact = content.studioInfo?.contact; let changed = false;
+  for (const [key, [from, to]] of Object.entries(contactDetails)) if (contact?.[key] === from) { contact[key] = to; changed = true; }
+  return changed;
+}
+// Applies a one-time edit to the draft and the live publication. `edit` mutates the content and returns whether it changed.
+function migrateContent(db, version, edit) {
+  if (db.prepare('SELECT version FROM migrations WHERE version=?').get(version)) return;
+  const apply = serialized => { const content = JSON.parse(serialized); return edit(content) ? JSON.stringify(content) : null; };
   const now = new Date().toISOString();
-  const draft = correct(db.prepare('SELECT content FROM draft WHERE id=1').get().content);
+  const draft = apply(db.prepare('SELECT content FROM draft WHERE id=1').get().content);
   if (draft) db.prepare('UPDATE draft SET content=?,version=version+1,updated_at=? WHERE id=1').run(draft, now);
-  const live = correct(published(db).content);
+  const live = apply(published(db).content);
   if (live) {
     const result = db.prepare('INSERT INTO publications(content,created_at) VALUES(?,?)').run(live, now);
     db.prepare("UPDATE settings SET value=? WHERE key='activePublication'").run(String(result.lastInsertRowid));
   }
-  db.prepare('INSERT INTO migrations VALUES(2,?)').run(now);
+  db.prepare('INSERT INTO migrations VALUES(?,?)').run(version, now);
 }
 
 export function openDatabase(filename) {
@@ -53,7 +63,8 @@ export function openDatabase(filename) {
       const result = db.prepare('INSERT INTO publications(content,created_at) VALUES(?,?)').run(content, now);
       db.prepare('INSERT INTO settings VALUES(?,?)').run('activePublication', String(result.lastInsertRowid));
     }
-    if (!db.prepare('SELECT version FROM migrations WHERE version=2').get()) correctEnquirySpelling(db);
+    migrateContent(db, 2, correctEnquirySpelling);
+    migrateContent(db, 3, replacePlaceholderContact);
   })();
   return db;
 }

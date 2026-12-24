@@ -178,3 +178,18 @@ test('the enquiry spelling correction runs once and keeps other content and hist
     db.close();
   }
 });
+
+test('the placeholder contact details are replaced once and CMS edits are kept', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'blueprint-contact-test-')); const file = join(dataDir, 'content.sqlite');
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  let db = openDatabase(file); const old = createSeed(); const placeholder = { phone: '+91 98765 43210', email: 'hello@blueprintstudio.in' };
+  Object.assign(old.studioInfo.contact, placeholder); const draft = structuredClone(old); draft.studioInfo.contact.phone = '+91 11111 11111';
+  db.prepare('UPDATE publications SET content=?').run(JSON.stringify(old)); db.prepare('UPDATE draft SET content=?').run(JSON.stringify(draft)); db.prepare('DELETE FROM migrations WHERE version=3').run(); db.close();
+  for (let run = 0; run < 2; run++) {
+    db = openDatabase(file); const saved = db.prepare('SELECT * FROM draft').get(); const { contact } = old.studioInfo;
+    assert.deepEqual(JSON.parse(published(db).content), { ...old, studioInfo: { ...old.studioInfo, contact: { ...contact, phone: '+91 9792203351', email: 'blueprintdesignstudio25@gmail.com' } } });
+    assert.deepEqual(JSON.parse(saved.content).studioInfo.contact, { ...contact, phone: '+91 11111 11111', email: 'blueprintdesignstudio25@gmail.com' }); assert.equal(saved.version, 2);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM publications').get().n, 2);
+    db.close();
+  }
+});

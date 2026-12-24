@@ -10,8 +10,8 @@ export const studioInfo = {
   subLocation: 'Civil Lines, Prayagraj',
   contact: {
     address: 'Civil Lines, Prayagraj, Uttar Pradesh, India',
-    phone: '+91 98765 43210',
-    email: 'hello@blueprintstudio.in',
+    phone: '+91 9792203351',
+    email: 'blueprintdesignstudio25@gmail.com',
     hours: 'Monday – Saturday, 10:00 AM – 7:00 PM'
   },
   socials: [
