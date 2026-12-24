@@ -94,7 +94,7 @@ export const HomeView = {
       ${ClientLogos.render()}
 
       <!-- Selected Work Section -->
-      <section class="blueprint-work-section" id="portfolio">
+      <section class="blueprint-work-section" id="portfolio" ${copy.home.showSelectedWork === false ? 'hidden' : ''}>
         <div class="container">
           <div class="work-section-header reveal-fade-up">
             <h2 class="work-section-title">${copy.home.workHeading}</h2>

@@ -20,12 +20,12 @@ const error = (reply, code, message, details) => reply.code(code).send({ error: 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const now = () => new Date().toISOString();
 const videoLimit = 60 * 1024 * 1024;
-// Drafts and restored publications from before the home reel and reviews existed get their default fields.
+// Drafts and restored publications from before the home reel, reviews and Selected Work switch existed get their default fields.
 const draftContent = row => {
   const content = JSON.parse(row.content);
   if (content.copy?.home) {
-    const { reel, reviews, readReview } = createSeed().copy.home;
-    content.copy.home = { reviews, readReview, ...content.copy.home, reel: { ...reel, ...content.copy.home.reel } };
+    const { reel, reviews, readReview, showSelectedWork } = createSeed().copy.home;
+    content.copy.home = { reviews, readReview, showSelectedWork, ...content.copy.home, reel: { ...reel, ...content.copy.home.reel } };
   }
   return content;
 };

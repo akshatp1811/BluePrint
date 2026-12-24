@@ -20,7 +20,7 @@ export function validateContent(content, publish = false) {
       if (!actual || typeof actual !== 'object' || Array.isArray(actual)) { errors.push(`${path}: expected object`); return; }
       for (const [key, item] of Object.entries(expected)) {
         if (key === 'comparison') { if (actual[key] != null) shape(actual[key], item, `${path}.${key}`); }
-        else if (['_key', 'heroAlt', 'hidden', 'reel', 'linkedinLabel', 'linkedinUrl', 'reviews', 'readReview'].includes(key) && actual[key] === undefined) continue;
+        else if (['_key', 'heroAlt', 'hidden', 'reel', 'linkedinLabel', 'linkedinUrl', 'reviews', 'readReview', 'showSelectedWork'].includes(key) && actual[key] === undefined) continue;
         else shape(actual[key], item, `${path}.${key}`);
       }
     } else if (expected !== null && typeof actual !== typeof expected) errors.push(`${path}: expected ${typeof expected}`);

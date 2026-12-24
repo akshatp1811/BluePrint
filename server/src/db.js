@@ -17,6 +17,13 @@ function replacePlaceholderContact(content) {
   for (const [key, [from, to]] of Object.entries(contactDetails)) if (contact?.[key] === from) { contact[key] = to; changed = true; }
   return changed;
 }
+// One-time addition of the Selected Work switch, turned off as the studio asked. Later CMS edits are left alone.
+function hideSelectedWork(content) {
+  const home = content.copy?.home;
+  if (!home || home.showSelectedWork !== undefined) return false;
+  home.showSelectedWork = false;
+  return true;
+}
 // Applies a one-time edit to the draft and the live publication. `edit` mutates the content and returns whether it changed.
 function migrateContent(db, version, edit) {
   if (db.prepare('SELECT version FROM migrations WHERE version=?').get(version)) return;
@@ -65,6 +72,7 @@ export function openDatabase(filename) {
     }
     migrateContent(db, 2, correctEnquirySpelling);
     migrateContent(db, 3, replacePlaceholderContact);
+    migrateContent(db, 4, hideSelectedWork);
   })();
   return db;
 }

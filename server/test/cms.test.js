@@ -193,3 +193,15 @@ test('the placeholder contact details are replaced once and CMS edits are kept',
     db.close();
   }
 });
+
+test('Selected Work is turned off once and later CMS changes are kept', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'blueprint-work-test-')); const file = join(dataDir, 'content.sqlite');
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  let db = openDatabase(file); const old = createSeed(); delete old.copy.home.showSelectedWork; const draft = structuredClone(old); draft.copy.home.workHeading = 'Unpublished edit';
+  db.prepare('UPDATE publications SET content=?').run(JSON.stringify(old)); db.prepare('UPDATE draft SET content=?').run(JSON.stringify(draft)); db.prepare('DELETE FROM migrations WHERE version=4').run(); db.close();
+  db = openDatabase(file); const live = JSON.parse(published(db).content); const saved = JSON.parse(db.prepare('SELECT content FROM draft').get().content);
+  assert.deepEqual(live, { ...old, copy: { ...old.copy, home: { ...old.copy.home, showSelectedWork: false } } });
+  assert.deepEqual(saved, { ...draft, copy: { ...draft.copy, home: { ...draft.copy.home, showSelectedWork: false } } });
+  saved.copy.home.showSelectedWork = true; db.prepare('UPDATE draft SET content=?').run(JSON.stringify(saved)); db.close();
+  db = openDatabase(file); assert.equal(JSON.parse(db.prepare('SELECT content FROM draft').get().content).copy.home.showSelectedWork, true); db.close();
+});
