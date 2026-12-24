@@ -72,6 +72,89 @@
 }
 
 /* --------------------------------------------------------------------------
+   Client Logos (moving strip between the scale ruler and Selected Work)
+   -------------------------------------------------------------------------- */
+.client-logos {
+  padding: 32px 0;
+  background-color: var(--color-bg);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+
+.client-logos-track {
+  display: flex;
+  width: max-content;
+  min-width: 200%;
+  animation: clientLogosScroll 36s linear infinite;
+}
+
+.client-logos:hover .client-logos-track {
+  animation-play-state: paused;
+}
+
+.client-logos-group {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: space-around;
+  list-style: none;
+}
+
+.client-logos-group li {
+  flex: none;
+  padding: 0 44px;
+}
+
+.client-logos-group img {
+  display: block;
+  width: auto;
+  height: var(--logo-height);
+}
+
+@keyframes clientLogosScroll {
+  to { transform: translateX(-50%); }
+}
+
+@media (max-width: 600px) {
+  .client-logos {
+    padding: 24px 0;
+  }
+
+  .client-logos-group li {
+    padding: 0 26px;
+  }
+
+  .client-logos-group img {
+    height: calc(var(--logo-height) * 0.75);
+  }
+}
+
+/* Without motion, show every logo once in a wrapped row */
+@media (prefers-reduced-motion: reduce) {
+  .client-logos {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .client-logos-track {
+    width: auto;
+    min-width: 0;
+    animation: none;
+  }
+
+  .client-logos-group {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    row-gap: 24px;
+  }
+
+  .client-logos-group[aria-hidden] {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
    Services Section (3 Clean Disciplines with Vertical Dividers)
    -------------------------------------------------------------------------- */
 .blueprint-services-section {

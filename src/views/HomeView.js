@@ -6,6 +6,7 @@
 import { projects, studioInfo, constructionComparison, copy } from '../data/content.js';
 import { setupScrollReveals } from '../app.js';
 import { ImageComparisonSlider } from '../components/ImageComparisonSlider.js';
+import { ClientLogos } from '../components/ClientLogos.js';
 import { ReelVideo } from '../components/ReelVideo.js';
 import { QuoteCarousel } from '../components/QuoteCarousel.js';
 
@@ -88,6 +89,9 @@ export const HomeView = {
 
       <!-- Architectural Scale Ruler / Tick Marks Bar -->
       <div class="scale-ruler-bar" aria-hidden="true"></div>
+
+      <!-- Client Logos (moving strip) -->
+      ${ClientLogos.render()}
 
       <!-- Selected Work Section -->
       <section class="blueprint-work-section" id="portfolio">
